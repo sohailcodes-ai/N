@@ -4096,4 +4096,192 @@ mod tests {
             assert_eq!(b1.capacity, b2.capacity, "Building {} capacity mismatch", bid);
         }
     }
+
+    // ─── PHASE 8: COGNITION ───────────────────────────────────────
+
+    #[test]
+    fn cognition_pipeline_is_deterministic() {
+        let mut w1 = World::initialize(1234, 20, 5);
+        w1.enable_cognition();
+        let mut w2 = World::initialize(1234, 20, 5);
+        w2.enable_cognition();
+        for _ in 0..300 {
+            w1.tick();
+            w2.tick();
+        }
+        assert_eq!(w1.tick_count(), w2.tick_count());
+        for id in w1.state.agents.keys() {
+            let a1 = w1.state.agents.get(id).unwrap();
+            let a2 = w2.state.agents.get(id).unwrap();
+            assert!((a1.money - a2.money).abs() < 0.0001, "agent {} money differs", id);
+            assert_eq!(a1.status, a2.status, "agent {} status differs", id);
+            assert_eq!(a1.inventory.resources, a2.inventory.resources, "agent {} inventory differs", id);
+            assert_eq!(a1.location, a2.location, "agent {} location differs", id);
+            assert_eq!(a1.employer, a2.employer, "agent {} employer differs", id);
+        }
+        assert_eq!(w1.state.events.len(), w2.state.events.len(), "event log length differs");
+    }
+
+    #[test]
+    fn cognition_rejected_intent_mutates_nothing() {
+        let mut w = World::initialize(42, 1, 1);
+        w.enable_cognition();
+        w.state.cognition_config.provider_kind = ProviderKind::Manual;
+        w.state
+            .manual_cognition_decisions
+            .insert("agent-0000".to_string(), AgentIntent::Buy { resource: "food".into(), quantity: 100 });
+        let agent_id = "agent-0000";
+        {
+            let agent = w.state.agents.get_mut(agent_id).unwrap();
+            agent.needs.hunger = 0.9;
+            agent.money = 0.0;
+        }
+        let before = w.state.agents.get(agent_id).unwrap().clone();
+        w.clock.tick = 10 * TICKS_PER_HOUR;
+        w.tick();
+        let after = w.state.agents.get(agent_id).unwrap();
+        assert!((after.money - before.money).abs() < f64::EPSILON);
+        assert_eq!(after.inventory.resources, before.inventory.resources);
+        let rejected: Vec<_> = w
+            .state
+            .events
+            .iter()
+            .filter(|e| e.event_type == EventType::IntentRejected)
+            .collect();
+        assert!(!rejected.is_empty());
+        assert!(rejected
+            .iter()
+            .any(|e| e.cause.as_deref() == Some("insufficient funds")));
+    }
+
+    #[test]
+    fn cognition_decision_budget_respected() {
+        let mut w = World::initialize(1234, 50, 10);
+        w.enable_cognition();
+        for a in w.state.agents.values_mut() {
+            a.needs.hunger = 0.9;
+        }
+        let events_before = w.state.events.len();
+        w.tick();
+        let proposed = w.state.events[events_before..]
+            .iter()
+            .filter(|e| e.event_type == EventType::IntentProposed)
+            .count();
+        assert!(
+            proposed <= DEFAULT_MAX_DECISIONS_PER_TICK as usize,
+            "decision budget exceeded: {} proposals",
+            proposed
+        );
+    }
+
+    #[test]
+    fn cognition_persistence_roundtrip_matches_uninterrupted() {
+        let mut w1 = World::initialize(1234, 15, 4);
+        w1.enable_cognition();
+        for a in w1.state.agents.values_mut() {
+            a.money = 50.0;
+        }
+        w1.advance(200);
+        let json = serialize_state(&w1);
+        let restored = deserialize_state(&json).unwrap();
+        let mut w2 = World::from_state(restored, 1234);
+        w2.enable_cognition();
+        w1.advance(100);
+        w2.advance(100);
+        assert_eq!(w1.tick_count(), w2.tick_count());
+        for id in w1.state.agents.keys() {
+            let a1 = w1.state.agents.get(id).unwrap();
+            let a2 = w2.state.agents.get(id).unwrap();
+            assert!(
+                (a1.money - a2.money).abs() < 0.0001,
+                "agent {} money differs after restore",
+                id
+            );
+            assert_eq!(a1.status, a2.status);
+            assert_eq!(a1.inventory.resources, a2.inventory.resources);
+        }
+    }
+
+    #[test]
+    fn cognition_purchase_conserves_money() {
+        let mut w = World::initialize(42, 1, 1);
+        w.enable_cognition();
+        w.state.cognition_config.provider_kind = ProviderKind::Manual;
+        w.state.manual_cognition_decisions.insert(
+            "agent-0000".to_string(),
+            AgentIntent::Buy {
+                resource: "food".into(),
+                quantity: 2,
+            },
+        );
+        let agent_id = "agent-0000";
+        {
+            let agent = w.state.agents.get_mut(agent_id).unwrap();
+            agent.needs.hunger = 0.9;
+        }
+        w.clock.tick = 10 * TICKS_PER_HOUR;
+        w.tick();
+        let total: f64 = w.state.agents.values().map(|a| a.money).sum::<f64>()
+            + w.state.companies.values().map(|c| c.cash).sum::<f64>();
+        assert!(
+            (total - 1100.0).abs() < 0.01,
+            "money must be conserved: {}",
+            total
+        );
+        let agent = w.state.agents.get(agent_id).unwrap();
+        assert_eq!(agent.inventory.resource_quantity("food"), 2);
+        let price = w.state.markets.prices.get("food").copied().unwrap_or(2.0);
+        assert!((agent.money - (100.0 - 2.0 * price)).abs() < 0.001);
+    }
+
+    #[test]
+    fn cognition_without_config_changes_nothing() {
+        let mut w = World::initialize(1234, 10, 5);
+        w.advance(100);
+        let total: f64 = w.state.agents.values().map(|a| a.money).sum::<f64>()
+            + w.state.companies.values().map(|c| c.cash).sum::<f64>();
+        assert!((total - 6000.0).abs() < 0.01);
+        assert!(
+            !w.state
+                .events
+                .iter()
+                .any(|e| e.event_type == EventType::IntentProposed),
+            "no cognition events when disabled"
+        );
+    }
+
+    #[test]
+    fn cognition_performance_smoke_enabled() {
+        let mut w = World::initialize(1234, 500, 25);
+        w.enable_cognition();
+        let start = std::time::Instant::now();
+        w.advance(100);
+        let elapsed = start.elapsed();
+        eprintln!(
+            "cognition performance smoke (enabled): 500 agents x 100 ticks in {:?}",
+            elapsed
+        );
+        for agent in w.state.agents.values() {
+            assert!(agent.money >= 0.0);
+            assert!(agent.needs.hunger >= 0.0 && agent.needs.hunger <= 1.0);
+        }
+        for company in w.state.companies.values() {
+            assert!(company.cash >= 0.0);
+        }
+    }
+
+    #[test]
+    fn cognition_performance_smoke_disabled() {
+        let mut w = World::initialize(1234, 500, 25);
+        let start = std::time::Instant::now();
+        w.advance(100);
+        let elapsed = start.elapsed();
+        eprintln!(
+            "cognition performance smoke (disabled): 500 agents x 100 ticks in {:?}",
+            elapsed
+        );
+        for agent in w.state.agents.values() {
+            assert!(agent.money >= 0.0);
+        }
+    }
 }
