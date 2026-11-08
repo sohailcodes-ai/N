@@ -82,6 +82,25 @@ network access is required. The provider abstraction (`CognitionProvider`) allow
 an external or LLM-backed engine to be added later without changing the
 simulation's authority model. See `docs/cognition.md` for the full design.
 
+## Phase 9: Emergence
+
+Phase 9 adds a measurement layer on top of the simulation so macro-level
+behaviour can be observed:
+
+```
+Population → Wealth → Needs → Economy → Geography → Cognition metrics
+    ↓
+Time-series sampling
+    ↓
+Controlled experiments + perturbations
+    ↓
+Emergent phenomenon detection
+```
+
+Metrics only observe; they never mutate authoritative state. Phase 9 works
+offline with no LLM or API dependency. See `docs/emergence.md` for the full
+design.
+
 ## Economic Role
 
 Agents participate in the economy by:

@@ -67,7 +67,7 @@ See `docs/property.md` for property, buildings & construction.
 1. **Simulation is authoritative** — AI proposes, reality decides
 2. **Determinism** — same seed + same inputs = same results
 3. **Causal economy** — money emerges from economic activity
-4. **No LLMs required** — deterministic survival + economic layer; Phase 8 cognition is deterministic and local by default
+4. **No LLMs required** — deterministic survival + economic layer; Phase 8 cognition and Phase 9 emergence are deterministic and local by default
 5. **Physical resources** — production consumes real inputs, creates real outputs
 
 ## Economic Causality
@@ -120,5 +120,5 @@ Company profit exceeds expansion threshold
 - Phase 6: Property, buildings, construction ✅
 - Phase 7: Events, persistence, replay
 - Phase 8: Cognition — observation, typed intents, validation, scheduler (deterministic, offline) ✅
-- Phase 9: Emergence (autonomous behavior)
+- Phase 9: Emergence — measurement layer: metrics, distributions, experiments, perturbations, trajectories ✅
 - Phase 10: Dashboard, API, visualization

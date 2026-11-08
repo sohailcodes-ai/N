@@ -36,6 +36,8 @@ n/
 │   ├── simulation/             # Core simulation engine
 │   │   ├── src/
 │   │   │   ├── lib.rs          # SimulationCore, World, Clock, Agent, Company, Event
+│   │   │   ├── cognition/      # Phase 8: observation, intents, validation, providers, scheduler
+│   │   │   ├── metrics/        # Phase 9: metrics, distributions, experiments, perturbations, trajectories
 │   │   │   └── main.rs         # Minimal binary for linking
 │   │   ├── Cargo.toml          # n-simulation v0.1.0
 │   │   └── tests/
@@ -250,11 +252,16 @@ Events enable: debugging emergent behavior, replay, persistence, observability.
 - Cognition disabled by default to preserve existing behavior
 
 ### Phase 9 — Emergence
-- Autonomous companies
-- Autonomous agents
-- Investment and expansion
-- Competition and specialization
-- Economic cycles
+- Measurement layer: population, wealth, needs, economy, geography, cognition metrics
+- Distribution analysis: mean, median, min, max, histogram buckets, Gini coefficient
+- Deterministic time-series metrics recorder with configurable sampling interval
+- Experiment runner (`run_experiment`) and multi-seed aggregation (`run_multi_seed`)
+- Controlled perturbations (food/wage/production/money shocks) as external experimental inputs
+- Bounded agent trajectory tracking (money, inventory, needs, employment, district, intent outcomes)
+- Deterministic emergence analysis helpers (snapshot comparison)
+- Machine-readable experiment reports (Serde JSON)
+- Offline by default: no API keys, no network, no LLM
+- Metrics observe only; never mutate authoritative state
 
 ### Phase 10 — Dashboard
 - API development
