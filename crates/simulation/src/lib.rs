@@ -512,6 +512,7 @@ impl World {
         self.process_housing(tick);
         self.process_property_updates(tick);
         self.process_resource_regeneration(tick);
+        self.process_cognition(tick);
 
         if self.state.events.len() > 50000 {
             let excess = self.state.events.len() - 25000;
@@ -1561,109 +1562,8 @@ impl World {
     fn process_job_evaluation(&mut self, tick: u64) {
         let mut agent_ids: Vec<String> = self.state.agents.keys().cloned().collect();
         agent_ids.sort();
-        let mut companies_snapshot: Vec<(String, String, f64)> = self
-            .state
-            .companies
-            .iter()
-            .filter(|(_, c)| c.active)
-            .map(|(id, c)| (id.clone(), c.location.clone(), c.wage))
-            .collect();
-        companies_snapshot.sort_by(|a, b| a.0.cmp(&b.0));
-
         for agent_id in &agent_ids {
-            let (is_employed, agent_location, agent_skills) = {
-                let agent = self.state.agents.get(agent_id).unwrap();
-                (
-                    self.state.labor_market.is_agent_employed(agent_id),
-                    agent.location.clone(),
-                    agent.skills.clone(),
-                )
-            };
-
-            if is_employed {
-                continue;
-            }
-
-            let openings: Vec<JobOffer> = self.state.labor_market.job_openings.clone();
-
-            let mut best_score = -1.0_f64;
-            let mut best_opening_idx: Option<usize> = None;
-
-            for (i, opening) in openings.iter().enumerate() {
-                let live_count = self.state.labor_market.job_openings[i].openings;
-                if live_count == 0 {
-                    continue;
-                }
-                let company_info = companies_snapshot
-                    .iter()
-                    .find(|(id, _, _)| id == &opening.company_id);
-                let (_, ref company_loc, _) = match company_info {
-                    Some(info) => info,
-                    None => continue,
-                };
-
-                let skill_level = agent_skills
-                    .get(&opening.required_skill)
-                    .copied()
-                    .unwrap_or(0.0);
-                if skill_level < opening.min_skill_level {
-                    continue;
-                }
-
-                let location_match = *company_loc == agent_location;
-                let skill_match = (skill_level - opening.min_skill_level).max(0.0);
-                let score =
-                    LaborMarketState::compute_job_score(opening.wage, skill_match, location_match);
-
-                if score > best_score {
-                    best_score = score;
-                    best_opening_idx = Some(i);
-                }
-            }
-
-            if let Some(idx) = best_opening_idx {
-                if self.state.labor_market.job_openings[idx].openings == 0 {
-                    continue;
-                }
-                self.state.labor_market.job_openings[idx].openings -= 1;
-
-                let company_id = openings[idx].company_id.clone();
-                let role = openings[idx].role.clone();
-                let wage = openings[idx].wage;
-                let required_skill = openings[idx].required_skill.clone();
-                let min_skill = openings[idx].min_skill_level;
-
-                let hired = self.state.labor_market.create_employment(
-                    agent_id.clone(),
-                    company_id.clone(),
-                    role.clone(),
-                    wage,
-                    tick,
-                );
-
-                if hired {
-                    let agent = self.state.agents.get_mut(agent_id).unwrap();
-                    agent.employer = Some(company_id.clone());
-
-                    if let Some(company) = self.state.companies.get_mut(&company_id) {
-                        company.employees.insert(agent_id.clone(), 1);
-                        company.last_hire_tick = tick;
-                    }
-
-                    self.state.events.push(Event {
-                        id: format!("evt-hire-{}-{}-{}", company_id, agent_id, tick),
-                        tick,
-                        event_type: EventType::AgentHired,
-                        actor: Some(company_id.clone()),
-                        cause: Some(format!("job_score={:.3}", best_score)),
-                        entities: vec![agent_id.clone(), company_id],
-                        state_snapshot: format!(
-                            "Hired {} as {} at {:.1} N/tick (skill: {} {:.2})",
-                            agent_id, role, wage, required_skill, min_skill
-                        ),
-                    });
-                }
-            }
+            self.evaluate_agent_for_employment(agent_id, tick);
         }
     }
 
@@ -2190,6 +2090,17 @@ pub fn default_world() -> World {
 pub fn run_tick(world: &mut World) -> u64 {
     world.tick();
     world.tick_count()
+}
+
+impl World {
+    /// Restore a world from serialized state. The clock is reseeded with the
+    /// original seed and advanced to the restored tick; the RNG is not
+    /// consumed by the tick pipeline, so this is deterministic.
+    pub fn from_state(state: SimulationState, seed: u64) -> Self {
+        let mut clock = SimulationClock::new(seed, 1.0);
+        clock.tick = state.tick;
+        World { state, clock }
+    }
 }
 
 #[cfg(test)]
