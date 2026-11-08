@@ -7,6 +7,7 @@ pub mod economy;
 pub mod employment;
 pub mod events;
 pub mod market;
+pub mod metrics;
 pub mod production;
 pub mod property;
 pub mod resources;
@@ -20,6 +21,7 @@ pub use economy::*;
 pub use employment::*;
 pub use events::*;
 pub use market::*;
+pub use metrics::*;
 pub use production::*;
 pub use property::*;
 pub use resources::*;
@@ -53,6 +55,8 @@ pub struct SimulationState {
     pub cognition_scheduler: DecisionScheduler,
     pub agent_memories: HashMap<String, AgentMemory>,
     pub manual_cognition_decisions: HashMap<String, AgentIntent>,
+    pub cognition_stats: CognitionStats,
+    pub agent_last_cognition: HashMap<String, CognitionOutcome>,
 }
 
 #[derive(Clone, Debug)]
@@ -481,6 +485,8 @@ impl World {
             cognition_scheduler: DecisionScheduler::default(),
             agent_memories: HashMap::new(),
             manual_cognition_decisions: HashMap::new(),
+            cognition_stats: CognitionStats::new(),
+            agent_last_cognition: HashMap::new(),
         };
 
         World { state, clock }

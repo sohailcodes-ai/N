@@ -1,6 +1,7 @@
 use super::{ensure_goal, remove_goal};
 use crate::cognition::{
-    AgentIntent, CognitionResult, RejectionReason, GOAL_FIND_EMPLOYMENT, GOAL_OBTAIN_FOOD,
+    AgentIntent, CognitionOutcome, CognitionResult, RejectionReason, GOAL_FIND_EMPLOYMENT,
+    GOAL_OBTAIN_FOOD,
 };
 use crate::{
     resources::{
@@ -542,8 +543,33 @@ impl World {
                 memory.record_success();
             } else {
                 memory.record_failure();
-                memory.set_last_rejection(rejection_reason.unwrap());
+                memory.set_last_rejection(rejection_reason.as_ref().unwrap().clone());
             }
+
+            // Cumulative, observational cognition stats. These never influence
+            // authoritative state; they exist only for the metrics layer.
+            let executed =
+                validation.accepted && execution_result.as_ref().map_or(false, Result::is_ok);
+            self.state
+                .cognition_stats
+                .record_decision(&intent_name, executed);
+            if !executed {
+                let reason = rejection_reason.as_ref().unwrap();
+                self.state
+                    .cognition_stats
+                    .record_rejection(&reason.description());
+            }
+
+            // Record the most recent cognition outcome for this agent
+            // (observational only, never influences authoritative state).
+            self.state.agent_last_cognition.insert(
+                agent_id.clone(),
+                CognitionOutcome {
+                    intent: intent_name.clone(),
+                    accepted: executed,
+                    rejection_reason: rejection_reason.map(|r| r.description()),
+                },
+            );
 
             self.update_goals(&agent_id, &observation);
         }

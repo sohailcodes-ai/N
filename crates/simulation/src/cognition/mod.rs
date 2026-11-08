@@ -5,6 +5,7 @@ pub mod memory;
 pub mod observation;
 pub mod provider;
 pub mod scheduler;
+pub mod stats;
 pub mod validation;
 
 pub use action_executor::*;
@@ -14,6 +15,7 @@ pub use memory::*;
 pub use observation::*;
 pub use provider::*;
 pub use scheduler::*;
+pub use stats::*;
 
 /// Threshold above which a need is considered critical.
 pub const CRITICAL_NEED_THRESHOLD: f64 = 0.6;
