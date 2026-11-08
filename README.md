@@ -4,7 +4,7 @@ Persistent autonomous civilization simulation.
 
 ## Current State
 
-**Phase 6 — Property, Buildings & Construction**
+**Phase 8 — Cognition (deterministic agent cognition layer)**
 
 - Simulation engine with deterministic clock (ChaCha8Rng seeded)
 - 50 agents with physical needs (hunger, thirst, fatigue)
@@ -67,7 +67,7 @@ See `docs/property.md` for property, buildings & construction.
 1. **Simulation is authoritative** — AI proposes, reality decides
 2. **Determinism** — same seed + same inputs = same results
 3. **Causal economy** — money emerges from economic activity
-4. **No LLMs in Phase 6** — deterministic survival + economic layer
+4. **No LLMs required** — deterministic survival + economic layer; Phase 8 cognition is deterministic and local by default
 5. **Physical resources** — production consumes real inputs, creates real outputs
 
 ## Economic Causality
@@ -119,6 +119,6 @@ Company profit exceeds expansion threshold
 - Phase 5: Employment contracts, hiring/firing, ownership ✅
 - Phase 6: Property, buildings, construction ✅
 - Phase 7: Events, persistence, replay
-- Phase 8: AI cognition (LLM intents)
+- Phase 8: Cognition — observation, typed intents, validation, scheduler (deterministic, offline) ✅
 - Phase 9: Emergence (autonomous behavior)
 - Phase 10: Dashboard, API, visualization

@@ -30,7 +30,7 @@ fn main() {
     let days = 7;
     let total_ticks = TICKS_PER_DAY * days;
 
-    println!("N Genesis -- Phase 6 Property, Buildings & Construction");
+    println!("N Genesis -- Phase 8: Cognition (deterministic agent cognition layer)");
     println!("Seed: {}", seed);
     println!("Agents: {}", num_agents);
     println!("Companies: {}", num_companies);

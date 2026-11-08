@@ -62,21 +62,25 @@ Deterministic status driven by needs and employment:
 - `Idle` → no current activity
 - `Active` → awake, not in any specific activity
 
-## Future: Agent Cognition (Phase 8)
+## Phase 8: Agent Cognition
 
-Phase 2 implements deterministic survival routines. Phase 8 adds LLM-driven cognition on top:
+Phase 8 adds a cognition layer on top of the deterministic survival routines:
 
 ```
 Phase 2: Needs + Routines (deterministic)
     ↓
-Phase 8: AgentBrain (LLM proposes intent)
+Phase 8: Observation → Cognition → Intent → Validation → Simulation
     ↓
-Phase 8: Validation (simulation rules accept/reject)
-    ↓
-State transition
+State transition (simulation-owned)
 ```
 
-The deterministic routine always runs. LLM cognition adds high-level decision-making on top.
+Agents observe a bounded, read-only snapshot of their own state and propose a
+typed `AgentIntent`. The simulation validates every intent against authoritative
+state and executes only accepted intents through its existing systems. The
+default provider is a deterministic rule-based engine; no LLM, API key, or
+network access is required. The provider abstraction (`CognitionProvider`) allows
+an external or LLM-backed engine to be added later without changing the
+simulation's authority model. See `docs/cognition.md` for the full design.
 
 ## Economic Role
 

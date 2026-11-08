@@ -144,10 +144,13 @@ Agent creates product → Company sells product → Customer pays → Company re
 ## AI Cognition Workflow
 
 ```
-LLM Observation → Cognition → Intent → Validation → Simulation Rules → State Transition → Event → Persistent World State
+WORLD STATE → OBSERVATION → COGNITION → INTENT → VALIDATION → SIMULATION ACTION → STATE TRANSITION → EVENT → PERSISTENT WORLD STATE
 ```
 
-LLM never directly mutates simulation state. The simulation validates and executes.
+Agents propose intents through a bounded observation; the simulation validates
+and executes them. Cognition never directly mutates simulation state. Phase 8
+implements a deterministic, local-first cognition layer (no LLM required);
+`docs/cognition.md` documents the full design.
 
 ## Economic Cycle
 
@@ -233,12 +236,18 @@ Events enable: debugging emergent behavior, replay, persistence, observability.
 - Persistence and replay
 - Observability
 
-### Phase 8 — AI
-- AgentBrain model-agnostic interface
-- Structured intents
-- Validation
-- Decision queue
-- Fallback behavior (deterministic when LLM unavailable)
+### Phase 8 — Cognition
+- `AgentObservation`: bounded, immutable, read-only per-agent snapshot of authoritative state
+- Typed `AgentIntent` proposals (Buy, SeekEmployment, QuitJob, Move, Rest, Eat, Drink, Work, SaveMoney, SearchOpportunity)
+- Intent validation against authoritative state; structured rejection reasons
+- Action execution owned by the simulation (existing economy/employment systems reused)
+- `CognitionProvider` abstraction: deterministic rule-based provider (default) + manual/programmable boundary for future external engines
+- Decision scheduler with budget (`max_decisions_per_tick`) and deterministic ordering
+- Lightweight goals and bounded agent memory
+- Event integration: IntentProposed, IntentRejected, DecisionMade, AgentMoved, GoalChanged
+- Persistence-compatible; snapshot resume remains deterministic
+- Offline by default: no API keys, no network, no LLM
+- Cognition disabled by default to preserve existing behavior
 
 ### Phase 9 — Emergence
 - Autonomous companies
