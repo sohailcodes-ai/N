@@ -99,6 +99,8 @@ impl World {
                 memories: Vec::new(),
                 goals: vec!["survive".to_string(), "thrive".to_string()],
                 housing_id: None,
+                behaviors: AgentBehaviors::default(),
+                social_relations: SocialRelationships::default(),
             };
 
             events.push(Event {
@@ -519,6 +521,45 @@ impl World {
         self.process_property_updates(tick);
         self.process_resource_regeneration(tick);
         self.process_cognition(tick);
+
+        // Evolve social relationships between agents who interacted this tick
+        // Collect interaction events and agent ID pairs
+        let mut interaction_pairs: Vec<(String, String)> = Vec::new();
+        for event in &self.state.events {
+            if let EventType::AgentInteracted { agent_a, agent_b } = &event.event_type {
+                interaction_pairs.push((agent_a.clone(), agent_b.clone()));
+            }
+        }
+        // Deduplicate pairs (order-independent)
+        let mut unique_pairs: Vec<(String, String)> = Vec::new();
+        let mut seen_pairs: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+        for (ref a, ref b) in &interaction_pairs {
+            let pair_key = if a < b { (a.clone(), b.clone()) } else { (b.clone(), a.clone()) };
+            if !seen_pairs.contains(&pair_key) {
+                seen_pairs.insert(pair_key.clone());
+                unique_pairs.push((a.clone(), b.clone()));
+            }
+        }
+        // Evolve relationships for each unique pair
+        // Use remove/insert pattern to avoid double mutable borrows from HashMap
+        for (id_a, id_b) in &unique_pairs {
+            // Remove both agents from state to get mutable access
+            let mut a = self.state.agents.remove(id_a).unwrap();
+            let mut b = self.state.agents.remove(id_b).unwrap();
+            // Borrow behaviors immutably for the evolution call
+            let behaviors_a = &a.behaviors;
+            let behaviors_b = &b.behaviors;
+            evolve_social_relationships(
+                &mut a.social_relations,
+                &mut b.social_relations,
+                "neutral",
+                behaviors_a,
+                behaviors_b,
+            );
+            // Re-insert agents back into state
+            self.state.agents.insert(id_a.clone(), a);
+            self.state.agents.insert(id_b.clone(), b);
+        }
 
         if self.state.events.len() > 50000 {
             let excess = self.state.events.len() - 25000;

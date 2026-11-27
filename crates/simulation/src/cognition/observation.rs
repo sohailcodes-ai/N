@@ -75,6 +75,11 @@ pub struct MemorySnapshot {
     pub failures: u32,
 }
 
+/// Structured decision trace recording the full decision pipeline.
+///
+/// Every agent decision is accompanied by a DecisionTrace so that cognition
+/// is fully inspectable. The trace is observational only: it never influences
+/// authoritative state directly.
 impl AgentObservation {
     /// Critical survival pressure: any need above the critical threshold.
     pub fn has_critical_need(&self) -> bool {
