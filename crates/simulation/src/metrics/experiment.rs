@@ -229,6 +229,52 @@ pub fn std_dev(values: &[f64]) -> f64 {
     variance(values).sqrt()
 }
 
+/// Aggregate `run_experiment` results into summary statistics.
+///
+/// Order-invariant for the means (mean is commutative); only the `gini_values`
+/// and `money_values` vectors preserve result order.
+pub fn aggregate(results: &[ExperimentResult]) -> AggregatedMetrics {
+    let gini_values: Vec<f64> = results.iter().map(|r| r.final_metrics.wealth.gini).collect();
+    let money_values: Vec<f64> = results
+        .iter()
+        .map(|r| r.final_metrics.wealth.average_money)
+        .collect();
+    let unemployed_values: Vec<f64> = results
+        .iter()
+        .map(|r| r.final_metrics.population.unemployed_agents as f64)
+        .collect();
+    let food_price_values: Vec<f64> = results
+        .iter()
+        .map(|r| r.final_metrics.economy.food_price)
+        .collect();
+    let companies_values: Vec<f64> = results
+        .iter()
+        .map(|r| r.final_metrics.economy.active_companies as f64)
+        .collect();
+    let acceptance_values: Vec<f64> = results
+        .iter()
+        .map(|r| r.final_metrics.cognition.acceptance_rate)
+        .collect();
+    let median_values: Vec<f64> = results
+        .iter()
+        .map(|r| r.final_metrics.wealth.median_money)
+        .collect();
+
+    AggregatedMetrics {
+        seed_count: results.len(),
+        avg_final_gini: mean(&gini_values),
+        avg_final_average_money: mean(&money_values),
+        avg_final_median_money: mean(&median_values),
+        avg_final_unemployed: mean(&unemployed_values),
+        avg_final_food_price: mean(&food_price_values),
+        avg_final_active_companies: mean(&companies_values),
+        avg_final_acceptance_rate: mean(&acceptance_values),
+        gini_values,
+        money_values,
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

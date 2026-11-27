@@ -33,6 +33,7 @@ pub enum EventType {
     IntentRejected,
     DecisionMade,
     AgentMoved,
+    AgentInteracted { agent_a: String, agent_b: String },
     GoalChanged,
     ProductionStarted,
     ProductionCompleted,

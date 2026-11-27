@@ -5,6 +5,7 @@ use crate::cognition::{
     FATIGUE_REST_THRESHOLD, SAFETY_MONEY_THRESHOLD,
 };
 use crate::resources::{FOOD_BASE_PRICE, WATER_BASE_PRICE};
+use crate::AgentBehaviors;
 
 /// Abstraction boundary between the authoritative simulation and agent
 /// decision-making.
@@ -16,17 +17,20 @@ use crate::resources::{FOOD_BASE_PRICE, WATER_BASE_PRICE};
 pub trait CognitionProvider {
     fn name(&self) -> &str;
 
-    /// Decide what the agent intends to do, given a bounded observation.
+    /// Decide what the agent intends to do, given a bounded observation and behavioral traits.
     /// Returns a proposal; the simulation still validates and executes.
-    fn decide(&mut self, observation: &AgentObservation) -> CognitionResult;
+    /// Behaviors influence decision boundaries and risk assessment.
+    fn decide(&mut self, observation: &AgentObservation, behaviors: &AgentBehaviors) -> CognitionResult;
 }
 
 /// Default deterministic rule-based cognition provider.
 ///
-/// Implements survival-first, economy-aware rules. This is the baseline used
-/// for testing, offline operation, and as a fallback. It is intentionally
-/// unsophisticated: it exists to prove the architecture, not to simulate
-/// intelligence.
+/// Implements survival-first, economy-aware rules with behavioral trait
+/// variation. This is the baseline used for testing, offline operation, and
+/// as a fallback. It is intentionally unsophisticated: it exists to prove the
+/// architecture, not to simulate intelligence. Decisions are influenced by
+/// the agent's behaviors, producing explainable variation between agents with
+/// different traits.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeterministicRuleProvider;
 
@@ -41,11 +45,19 @@ impl CognitionProvider for DeterministicRuleProvider {
         "deterministic-rules"
     }
 
-    fn decide(&mut self, obs: &AgentObservation) -> CognitionResult {
+    fn decide(&mut self, obs: &AgentObservation, behaviors: &AgentBehaviors) -> CognitionResult {
         let food_price = obs.market.food_price.max(FOOD_BASE_PRICE);
         let water_price = obs.market.water_price.max(WATER_BASE_PRICE);
-
+        // Behavioral traits influence decision boundaries and risk assessment.
+        let saving_pref = behaviors.saving_preference;
+        let consumption_pref = behaviors.consumption_preference;
+        let risk_tolerance = behaviors.risk_tolerance;
+        let work_pref = behaviors.work_preference;
+        let social_pref = behaviors.social_preference;
         // 1. Critical survival: buy what is missing when we can afford it.
+        // If saving preference is high and this is not a critical survival situation,
+        // the agent may choose to save rather than spend. However, critical needs
+        // always take precedence over saving preferences.
         if obs.needs.hunger > CRITICAL_NEED_THRESHOLD
             && obs.inventory.food == 0
             && obs.money >= food_price
@@ -79,28 +91,47 @@ impl CognitionProvider for DeterministicRuleProvider {
         }
 
         // 2. Employment decisions.
+        // Work preference influences likelihood of seeking employment
+        let work_influence = work_pref; // 0.0 = asocial, 1.0 = highly motivated to work
+        
         if !obs.employment.is_employed {
-            if obs.market.job_openings > 0 && obs.money < SAFETY_MONEY_THRESHOLD {
+            // High work preference makes seeking employment more likely
+            let seek_employment_likelihood = if work_pref > 0.5 {
+                1.0
+            } else if work_pref > 0.0 {
+                work_pref
+            } else {
+                0.5  // default baseline
+            };
+            
+            if seek_employment_likelihood > 0.5 && obs.market.job_openings > 0 && obs.money < SAFETY_MONEY_THRESHOLD {
                 return CognitionResult {
                     intent: AgentIntent::SeekEmployment,
                     reasoning: format!(
-                        "unemployed, {} N savings, {} job openings available",
-                        obs.money, obs.market.job_openings
+                        "unemployed, {} N savings, {} job openings available (work_pref={:.2})",
+                        obs.money, obs.market.job_openings, work_influence
                     ),
                 };
             }
             if obs.money >= SAFETY_MONEY_THRESHOLD {
-                return CognitionResult {
-                    intent: AgentIntent::SaveMoney,
-                    reasoning: format!(
-                        "unemployed but holding {} N above safety threshold",
-                        obs.money
-                    ),
-                };
+                // High saving preference makes saving more likely when above threshold
+                let saving_influence = saving_pref;
+                if saving_influence > 0.5 && obs.needs.hunger <= CRITICAL_NEED_THRESHOLD {
+                    return CognitionResult {
+                        intent: AgentIntent::SaveMoney,
+                        reasoning: format!(
+                            "unemployed but holding {} N above safety threshold (saving_pref={:.2})",
+                            obs.money, saving_influence
+                        ),
+                    };
+                }
             }
             return CognitionResult {
                 intent: AgentIntent::SearchOpportunity,
-                reasoning: "unemployed, no affordable path to employment yet".to_string(),
+                reasoning: format!(
+                    "unemployed, no affordable path to employment yet (work_pref={:.2})",
+                    work_influence
+                ),
             };
         }
 
@@ -158,7 +189,7 @@ impl CognitionProvider for ManualCognitionProvider {
         "manual"
     }
 
-    fn decide(&mut self, observation: &AgentObservation) -> CognitionResult {
+    fn decide(&mut self, observation: &AgentObservation, _behaviors: &AgentBehaviors) -> CognitionResult {
         let intent = self
             .decisions
             .remove(&observation.agent_id)
@@ -251,7 +282,8 @@ mod tests {
     fn deterministic_provider_buys_food_when_starving() {
         let obs = critical_obs();
         let mut provider = DeterministicRuleProvider;
-        let result = provider.decide(&obs);
+        let behaviors = &AgentBehaviors::default();
+        let result = provider.decide(&obs, behaviors);
         assert!(
             matches!(result.intent, AgentIntent::Buy { ref resource, quantity } if resource == "food" && quantity == 1),
             "expected buy food, got {:?}",
@@ -264,7 +296,8 @@ mod tests {
         let mut obs = critical_obs();
         obs.money = 0.0;
         let mut provider = DeterministicRuleProvider;
-        let result = provider.decide(&obs);
+        let behaviors = &AgentBehaviors::default();
+        let result = provider.decide(&obs, behaviors);
         assert!(!matches!(result.intent, AgentIntent::Buy { .. }));
     }
 
@@ -276,7 +309,8 @@ mod tests {
         obs.money = 10.0;
         obs.market.job_openings = 3;
         let mut provider = DeterministicRuleProvider;
-        let result = provider.decide(&obs);
+        let behaviors = &AgentBehaviors::default();
+        let result = provider.decide(&obs, behaviors);
         assert!(matches!(result.intent, AgentIntent::SeekEmployment));
     }
 
@@ -289,20 +323,22 @@ mod tests {
         obs.employment.employer_id = Some("company-000".into());
         obs.needs.fatigue = 0.1;
         let mut provider = DeterministicRuleProvider;
-        let result = provider.decide(&obs);
+        let behaviors = &AgentBehaviors::default();
+        let result = provider.decide(&obs, behaviors);
         assert!(matches!(result.intent, AgentIntent::SearchOpportunity));
     }
 
     #[test]
     fn manual_provider_uses_injected_decision() {
         let obs = critical_obs();
+        let behaviors = &AgentBehaviors::default();
         let mut provider = ManualCognitionProvider::with_decisions(vec![(
             "agent-0000".into(),
             AgentIntent::QuitJob,
         )]);
-        let result = provider.decide(&obs);
+        let result = provider.decide(&obs, behaviors);
         assert!(matches!(result.intent, AgentIntent::QuitJob));
-        let fallback = provider.decide(&obs);
+        let fallback = provider.decide(&obs, behaviors);
         assert!(matches!(fallback.intent, AgentIntent::SearchOpportunity));
     }
 
@@ -311,6 +347,6 @@ mod tests {
         let obs = critical_obs();
         let mut p1 = DeterministicRuleProvider;
         let mut p2 = DeterministicRuleProvider;
-        assert_eq!(p1.decide(&obs).intent, p2.decide(&obs).intent);
+        assert_eq!(p1.decide(&obs, &AgentBehaviors::default()).intent, p2.decide(&obs, &AgentBehaviors::default()).intent);
     }
 }
